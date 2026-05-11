@@ -1,0 +1,6 @@
+click>=8.0.0
+requests>=2.25.0
+# Optional (for enhanced output):
+# rich>=10.0.0
+# Optional (for faster crypto):
+# pycryptodome>=3.10.0
