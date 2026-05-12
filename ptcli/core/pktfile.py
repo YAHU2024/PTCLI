@@ -154,7 +154,15 @@ class PktFile:
 
             try:
                 tf = _TF(bytes([0x89] * 16))
-                decrypted = tf.decrypt_cbc(bytes(test[:32]), bytes([0x10] * 16))
+                # Raw CBC decrypt (no PKCS7 unpad — partial buffer)
+                iv = bytes([0x10] * 16)
+                decrypted = bytearray()
+                prev = iv
+                for j in range(0, 32, 16):
+                    block = tf.decrypt_block(test[j:j + 16])
+                    decrypted.extend(b ^ p for b, p in zip(block, prev))
+                    prev = test[j:j + 16]
+                decrypted = bytes(decrypted)
             except Exception:
                 return 0
         else:
@@ -166,16 +174,19 @@ class PktFile:
             except Exception:
                 return 0
 
-        # Stage 3: XOR with (length - i) on decrypted chunk
-        stage3 = bytearray(decrypted)
-        for i in range(len(stage3)):
-            stage3[i] ^= (length - i) & 0xFF
-
-        # After stage 3: bytes 0-3 = XML size (big-endian), bytes 4-5 = zlib header
-        # zlib magic: 0x78 0x9C (default compression) or 0x78 0x01 (no compression)
-        if len(stage3) >= 6:
-            if stage3[4] == 0x78 and stage3[5] in (0x01, 0x5E, 0x9C, 0xDA):
-                return 7
+        # Stage 3: XOR with (unpadded_length - i) on decrypted chunk.
+        # The unpadded length differs from file length by PKCS7 pad (1–16 bytes).
+        # Try each possible unpadded length; valid zlib magic confirms the match.
+        for pad in range(17):
+            candidate_len = length - pad
+            stage3 = bytearray(decrypted)
+            for i in range(len(stage3)):
+                stage3[i] ^= (candidate_len - i) & 0xFF
+            # After stage 3: bytes 0-3 = XML size (big-endian), bytes 4-5 = zlib header
+            # zlib magic: 0x78 0x9C (default compression) or 0x78 0x01 (no compression)
+            if len(stage3) >= 6:
+                if stage3[4] == 0x78 and stage3[5] in (0x01, 0x5E, 0x9C, 0xDA):
+                    return 7
 
         return 8
 
@@ -272,6 +283,7 @@ class PktFile:
             buf = bytearray(cipher.encrypt(bytes(buf)))
 
         # Stage 1 reverse: XOR + reverse
+        length = len(buf)
         result = bytearray(length)
         k = length & 0xFF
         for i in range(length):

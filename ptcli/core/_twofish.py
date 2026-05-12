@@ -178,8 +178,8 @@ class Twofish:
         for r in range(15, -1, -1):
             w[0], w[1], w[2], w[3] = w[2], w[3], w[0], w[1]
             f0, f1 = self._f(w[0], w[1], 2 * r + 8)
-            w[2] = _rol(w[2], 1) ^ f0
-            w[3] = _ror(w[3] ^ f1, 1)
+            w[2] = _rol(w[2] ^ f0, 1)
+            w[3] = _ror(w[3], 1) ^ f1
 
         # Undo input whitening
         for i in range(4):

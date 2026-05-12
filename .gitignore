@@ -17,6 +17,7 @@ Thumbs.db
 *.pkt
 *.pka
 test.*
+test_output/
 
 # Claude
 .claude/
